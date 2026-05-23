@@ -1,0 +1,119 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: personal_secretary
+      POSTGRES_USER: personal_secretary
+      POSTGRES_PASSWORD: personal_secretary
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U personal_secretary -d personal_secretary"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  api:
+    build:
+      context: ./backend
+    environment:
+      APP_ENV: local
+      DEBUG: "false"
+      LOG_LEVEL: INFO
+      API_V1_PREFIX: /api/v1
+      DATABASE_URL: postgresql+asyncpg://personal_secretary:personal_secretary@postgres:5432/personal_secretary
+      REDIS_URL: redis://redis:6379/0
+      CORS_ORIGINS: http://localhost:3000,http://localhost:5173
+      TRUSTED_HOSTS: localhost,127.0.0.1,api,testserver
+      JWT_SECRET: local-compose-jwt-secret-change-me
+      ALLOW_ADMIN_BOOTSTRAP_REGISTRATION: "true"
+      FIELD_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      ACTIVE_FIELD_ENCRYPTION_KEY_ID: local
+      EVOLUTION_WEBHOOK_SECRET: local-webhook-secret
+      REQUEST_MAX_BYTES: "27262976"
+      IMPORT_UPLOAD_MAX_BYTES: "26214400"
+      IMPORT_MAX_ROWS: "50000"
+      INGESTION_RATE_LIMIT_ENABLED: "true"
+      INGESTION_RATE_LIMIT_PER_MINUTE: "600"
+      INGESTION_MAX_DURATION_SECONDS: "86400"
+      WORKER_CONCURRENCY: "1"
+      WORKER_BATCH_SIZE: "25"
+      QUEUE_MAX_JOB_ATTEMPTS: "5"
+      QUEUE_RETRY_BASE_SECONDS: "30"
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: >-
+      sh -c "python -m alembic upgrade head &&
+      python -m uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2).read()\"",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  worker:
+    build:
+      context: ./backend
+    environment:
+      APP_ENV: local
+      DEBUG: "false"
+      LOG_LEVEL: INFO
+      DATABASE_URL: postgresql+asyncpg://personal_secretary:personal_secretary@postgres:5432/personal_secretary
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: local-compose-jwt-secret-change-me
+      FIELD_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      ACTIVE_FIELD_ENCRYPTION_KEY_ID: local
+      EVOLUTION_WEBHOOK_SECRET: local-webhook-secret
+      WORKER_CONSUMER_NAME: compose-worker
+      WORKER_CONCURRENCY: "1"
+      WORKER_BATCH_SIZE: "25"
+      WORKER_POLL_INTERVAL_SECONDS: "1"
+      WORKER_PENDING_MIN_IDLE_MS: "1000"
+      QUEUE_MAX_JOB_ATTEMPTS: "5"
+      QUEUE_RETRY_BASE_SECONDS: "30"
+    depends_on:
+      api:
+        condition: service_healthy
+    command: ["python", "-m", "app.workers.cli", "serve"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.workers.cli", "healthcheck"]
+      interval: 20s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  postgres-data:
+  redis-data:
