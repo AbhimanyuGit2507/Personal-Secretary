@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Personal Secretary Behavior Tracker",
+  "version": "0.1.0",
+  "description": "Tracks active-tab metadata only after explicit consent.",
+  "permissions": ["tabs", "storage", "alarms", "idle"],
+  "optional_host_permissions": ["http://localhost:*/*", "https://*/*"],
+  "background": {
+    "service_worker": "src/background.js",
+    "type": "module"
+  },
+  "options_page": "src/options.html",
+  "action": {
+    "default_title": "Personal Secretary Tracker"
+  }
+}

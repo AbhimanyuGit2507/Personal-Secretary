@@ -1,0 +1,15 @@
+{
+  "name": "chrome-behavior-tracker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "smoke": "node ../../scripts/extension-smoke-check.mjs",
+    "smoke:browser": "playwright install chromium && node ../../scripts/extension-browser-smoke.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.60.0",
+    "vitest": "^4.1.7"
+  }
+}
